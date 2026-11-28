@@ -9,7 +9,7 @@ import json
 import os
 import time
 
-from . import kfdr, pool, protocol, transfer
+from . import kfdr, metax, pool, protocol, transfer
 from .primitives import require
 
 
@@ -91,6 +91,9 @@ class Extension:
             row['arch'] = str(getattr(props, 'gcnArchName', row['arch'])).split(':')[0]
             row['hip'], row['rocm'] = str(hip), kfdr_runtime()
             row['kfdr_version'] = kfdr.Library().version()
+        if metax.active():
+            # MetaX: the MACA userspace's version the engine runs.
+            row['metax_runtime'] = metax_runtime()
         return protocol.plain(row)
 
     def warmctl_allocations(self):
@@ -145,7 +148,11 @@ class Extension:
     def warmctl_gpu_checkpoint(self, version=''):
         """Cold checkpoint of this process's GPU state, on the sleeping engine:
         GPU memory dumped to host memory, the runtime's threads parked, the
-        devices released, so that DMTCP can snapshot the process."""
+        devices released, so that DMTCP can snapshot the process. On MetaX
+        the worker runs the replay binary (metax); on AMD it asks the
+        preloaded libkfdreplay."""
+        if metax.active():
+            return metax.checkpoint(self._warmctl_rank(), os.getpid(), version)
         import torch
 
         lib = self._warmctl_kfdr(version)
@@ -165,7 +172,10 @@ class Extension:
 
     def warmctl_gpu_restore(self, version=''):
         """Replay this restored process's GPU state, before anything uses the
-        GPU (the engine is still asleep)."""
+        GPU (the engine is still asleep). On MetaX the worker runs the replay
+        binary; on AMD it asks the preloaded libkfdreplay."""
+        if metax.active():
+            return metax.restore(self._warmctl_rank(), os.getpid(), version)
         lib = self._warmctl_kfdr(version)
         state = lib.state()
         require(state == 'checkpointed_cold', 'libkfdreplay is %s, not checkpointed' % state)
@@ -179,6 +189,8 @@ class Extension:
                 'seconds': time.monotonic() - started}
 
     def warmctl_gpu_state(self):
+        if metax.active():
+            return metax.state(self._warmctl_rank())
         lib = kfdr.Library()
         if not lib.loaded:
             return {'rank': self._warmctl_rank(), 'loaded': False}
@@ -280,3 +292,26 @@ def kfdr_runtime():
             return 'rocm ' + f.read().strip()
     except OSError:
         return ''
+
+
+def metax_runtime():
+    """The MACA userspace's version a MetaX worker reports: the /opt/maca
+    install's own directory name (the SDK installs as /opt/maca-<version>
+    with /opt/maca a link to it), else torch's version when it is a +metax
+    build. TODO-METAX: the environment session confirms what the image
+    answers."""
+    try:
+        real = os.path.realpath('/opt/maca')
+        name = os.path.basename(real)
+        if name not in ('', 'maca'):
+            return 'maca ' + name.removeprefix('maca-')
+    except OSError:
+        pass
+    try:
+        import torch
+        version = str(torch.__version__)
+        if 'metax' in version:
+            return 'torch ' + version
+    except ImportError:
+        pass
+    return ''

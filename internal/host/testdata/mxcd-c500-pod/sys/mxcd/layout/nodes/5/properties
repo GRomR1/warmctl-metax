@@ -1,0 +1,13 @@
+cpu_cores_count 0
+mem_banks_count 1
+vendor_id 39321
+device_id 16385
+drm_render_minor 132
+isa_major 10
+isa_minor 0
+domain 0
+location_id 1536
+num_sdma_engines 5
+num_vpue_cores 1
+num_vpud_cores 8
+wave_front_size 64

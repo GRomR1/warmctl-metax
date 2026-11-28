@@ -58,7 +58,8 @@ func TestVendorOfProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]string{"qwen3-8b-mi350x-tp1": "amd", "qwen3-8b-tp1": "", "qwen3-8b-l40s-tp1": ""} {
+	for id, want := range map[string]string{"qwen3-8b-mi350x-tp1": "amd", "qwen38-27b-metax-tp1": "metax",
+		"qwen3-8b-tp1": "", "qwen3-8b-l40s-tp1": ""} {
 		p, err := l.Load(id)
 		if err != nil {
 			t.Fatal(err)

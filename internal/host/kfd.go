@@ -15,13 +15,20 @@ import (
 const (
 	VendorNVIDIA = "nvidia"
 	VendorAMD    = "amd"
+	VendorMetaX  = "metax"
 )
 
 // VendorOf is the vendor of gpus: AMD when they came from the KFD topology,
-// NVIDIA otherwise.
+// MetaX when they came from the MetaX session (TODO-METAX), NVIDIA
+// otherwise.
 func VendorOf(gpus []GPU) string {
-	if len(gpus) > 0 && gpus[0].Vendor == VendorAMD {
-		return VendorAMD
+	if len(gpus) > 0 {
+		switch gpus[0].Vendor {
+		case VendorAMD:
+			return VendorAMD
+		case VendorMetaX:
+			return VendorMetaX
+		}
 	}
 	return VendorNVIDIA
 }

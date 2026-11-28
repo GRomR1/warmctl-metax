@@ -35,8 +35,11 @@ const (
 	BackendDMTCP = "dmtcp"
 )
 
-// GPUAMD is Config.GPU of an AMD engine.
-const GPUAMD = "amd"
+// GPUAMD is Config.GPU of an AMD engine, GPUMETAX of a MetaX one.
+const (
+	GPUAMD   = "amd"
+	GPUMETAX = "metax"
+)
 
 // Tree is a directory the snapshot carries as a runtimefs archive.
 type Tree struct {
@@ -174,6 +177,10 @@ func (c Config) Validate() error {
 	case GPUAMD:
 		if c.Backend != BackendDMTCP || !abs(c.GPULib) {
 			return errors.New("agent: an AMD engine runs under the dmtcp backend with libkfdreplay's absolute path")
+		}
+	case GPUMETAX:
+		if c.Backend != BackendDMTCP || !abs(c.GPULib) {
+			return errors.New("agent: a MetaX engine runs under the dmtcp backend with its replay binary's absolute path")
 		}
 	default:
 		return fmt.Errorf("agent: unknown GPU vendor %q", c.GPU)

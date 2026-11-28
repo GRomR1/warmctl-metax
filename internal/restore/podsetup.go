@@ -110,6 +110,9 @@ func (p linkedPod) agent(cfg *agent.Config) {
 	if p.r.amd() {
 		cfg.GPU, cfg.GPULib = agent.GPUAMD, p.r.m.Process.GPULib.Path
 	}
+	if p.r.metax() {
+		cfg.GPU, cfg.GPULib = agent.GPUMETAX, p.r.m.Process.GPULib.Path
+	}
 }
 
 // tools are DMTCP's programs as the agent runs them, its coordinator's and
@@ -125,8 +128,9 @@ func (p linkedPod) start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// AMD's render nodes are libkfdreplay's to reopen: no link.
-	if !p.r.amd() {
+	// AMD's render nodes are libkfdreplay's to reopen: no link. A MetaX
+	// snapshot's device nodes are the same story (TODO-METAX).
+	if !p.r.amd() && !p.r.metax() {
 		if err := p.r.linkDevices(); err != nil {
 			return err
 		}

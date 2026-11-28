@@ -1,0 +1,30 @@
+# Laid over _defaults.yaml on a MetaX host (warmctl detects it: no NVIDIA
+# device, no readable /dev/kfd, the accelerator node /dev/mxcd), before the
+# profile. Everything here is what the MACA runtime needs (docs/metax.md);
+# nothing here is read on a non-MetaX host.
+schema: warmctl.profile-defaults/v1
+# The MetaX vLLM image the port was verified on (vLLM 0.28.0, MACA 3.9.1.6,
+# torch 2.10.0+metax, Python 3.10). An in-place bake records the runtime
+# image's own base instead.
+image: cr.metax-tech.com/public-ai-release/maca/vllm-metax:0.28.0-maca.ai3.8.2.401-torch2.10-py310-ubuntu22.04-amd64@sha256:77724f0ec42657f292c0c82be1ac277060a820607d56211e660460a731a8f811
+vllm:
+  # TODO-METAX: RCCL (MetaX's mxReduce) has no ncclCommSuspend, and whether
+  # this vLLM has a sleep-mode flag to null here, as _defaults-rocm.yaml
+  # does, is pending verification on the C500.
+  # enable-nccl-comm-suspend: null
+env:
+  # The image's own runtime paths, which the engine must keep (the CUDA
+  # shim at /opt/maca/tools/cu-bridge is what makes torch's backend plain
+  # "cuda"; the official MACA env vars are CUDA_PATH and CUCC_PATH both at
+  # /opt/maca/tools/cu-bridge, see the cu-bridge and mcPyTorch guides).
+  MACA_PATH: /opt/maca
+  CUCC_PATH: /opt/maca/tools/cu-bridge
+  CUDA_PATH: /opt/maca/tools/cu-bridge
+  # The MACA shader/binary cache: by default <home>/.metax/shadercache/
+  # (MACA_CACHE_PATH, MACA_CACHE_DISABLE, MACA_CACHE_MAXSIZE per the MXMACA
+  # runtime guide). Under /workspace so the snapshot's fs trees carry it and
+  # a restart finds what it mapped, like the ROCm caches (MIOPEN_*,
+  # AMD_COMGR_*).
+  MACA_CACHE_PATH: /workspace/metax-cache
+# Cross-process GPU memory has no checkpoint on MetaX: one GPU per engine.
+ipc: native

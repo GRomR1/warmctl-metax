@@ -103,3 +103,17 @@ rows:
     topology_class: xgmi
     device_config_name: AMD_Instinct_MI355X
     driver_min: "7.1"
+  # MetaX (MACA): restored in place under DMTCP with the vendor's replay
+  # mechanism (docs/metax.md, pending). product_name is the name warmctl
+  # reads from the sysfs node (mx-smi's "MXC500"; torch's CUDA shim reports
+  # "MetaX C500"); arch is the sysfs isa_major generation (TODO-METAX: the
+  # vendor's ISA name); driver_min the KMD driver.
+  - id: metax-c500-64gb
+    vendor: metax
+    product_name: "MXC500"
+    memory_mib: 65536
+    arch: mx10
+    nvlink: false
+    topology_class: mxlink
+    device_config_name: MetaX_C500
+    driver_min: "3.10"

@@ -41,6 +41,12 @@ func TestResolvedProfilesGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	metaxLoader := l
+	metaxLoader.Vendor = "metax"
+	metaxDefaults, err := metaxLoader.Defaults()
+	if err != nil {
+		t.Fatal(err)
+	}
 	got := map[string]string{}
 	encoded := map[string][]byte{}
 	for _, id := range ids {
@@ -49,9 +55,13 @@ func TestResolvedProfilesGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 		base := defaults
-		// A profile for AMD rows runs on an AMD host: the ROCm layer applies.
-		if table.VendorOf(p) == "amd" {
+		// A profile for AMD rows runs on an AMD host: the ROCm layer
+		// applies; a MetaX one on a MetaX host, the MetaX layer.
+		switch table.VendorOf(p) {
+		case "amd":
 			base = amdDefaults
+		case "metax":
+			base = metaxDefaults
 		}
 		launch, err := profile.Resolve(base, p)
 		if err != nil {

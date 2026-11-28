@@ -1,0 +1,34 @@
+# qwen38-27b on one MetaX C500 (MXC500, 64 GiB, MACA stack): the Qwen3.8-27B
+# W8A8 recipe this host serves from
+# /home/rgainanov/metax-vllm/models/metax-tech/Qwen3.8-27B-W8A8 (33.67 GiB of
+# weights, 66 shards; vLLM 0.28 auto-detects compressed-tensors W8A8Int8).
+# Weights plus the CUDA-graph pool leave about 23 GiB for the KV cache; the
+# profile sizes it at 20 GiB so it fits one C500. The model.id names the HF
+# checkpoint the vLLM recipe is written for; a bake passes --model-dir for
+# the local W8A8 directory.
+schema: warmctl.profile/v1
+id: qwen38-27b-metax-tp1
+model: {id: Qwen/Qwen3.8-27B-FP8, revision: 017b9c7af6b5689d5dd426a76e0bc077eb5ca20a, served_names: [qwen38-27b]}
+parallel: {tp: 1}
+hardware: [metax-c500-64gb]
+vllm:
+  max-model-len: 262144
+  max-num-seqs: 64
+  max-num-batched-tokens: 8192
+  kv-cache-memory-bytes: 21474836480
+  enable-chunked-prefill: true
+  limit-mm-per-prompt: {image: 0, video: 0}
+  mamba-cache-mode: align
+  speculative-config: {method: mtp, num_speculative_tokens: 3}
+  reasoning-parser: qwen3
+  enable-auto-tool-choice: true
+  tool-call-parser: qwen3_coder
+graphs:
+  mode: FULL_AND_PIECEWISE
+  decode_batches: [1, 2, 4, 8, 16, 24, 32, 48, 64]
+warmup:
+  decode_prompt_tokens: 32
+  prefill_tokens: [512, 2048, 8192]
+# MTP kernels are not bitwise repeatable: compare within a tolerance.
+canary: {mode: warn, tolerance: 1.0e-3}
+resources: {memory: 128GiB}

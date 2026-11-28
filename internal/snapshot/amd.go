@@ -81,21 +81,25 @@ func (b *bake) cachePass(ctx context.Context) error {
 	return nil
 }
 
-// chooseVendor takes the GPU vendor from the host. On an AMD host a bake
-// runs in place under DMTCP: in the ROCm runtime image it does so without
-// being asked (--in-place is implied); elsewhere it says how.
+// chooseVendor takes the GPU vendor from the host. On an AMD or MetaX host
+// a bake runs in place under DMTCP: in the vendor's runtime image it does
+// so without being asked (--in-place is implied); elsewhere it says how.
 func (b *bake) chooseVendor() error {
 	b.vendor = accel.Host()
-	if b.vendor != accel.AMD {
+	switch b.vendor {
+	case accel.AMD:
+		b.p.Printf("AMD Instinct host: GPU state moves through libkfdreplay, the process tree through DMTCP (preview)")
+	case accel.METAX:
+		b.p.Printf("MetaX host: GPU state moves through the replay binary, the process tree through DMTCP (preview)")
+	default:
 		return nil
 	}
-	b.p.Printf("AMD Instinct host: GPU state moves through libkfdreplay, the process tree through DMTCP (preview)")
 	if b.o.InPlace {
 		return nil
 	}
 	if _, ok, err := run.ReadRuntime(run.RuntimeFile); err != nil || !ok {
-		return errors.New("an AMD bake runs in place under DMTCP, in the ROCm runtime image " +
-			"(or pass --in-place where DMTCP and libkfdreplay are installed)")
+		return errors.New("a " + b.vendor + " bake runs in place under DMTCP, in the vendor's runtime image " +
+			"(or pass --in-place where DMTCP and the replay mechanism are installed)")
 	}
 	b.o.InPlace = true
 	b.p.Printf("in the runtime image: baking in place")

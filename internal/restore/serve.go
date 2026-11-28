@@ -78,8 +78,8 @@ func (r *restore) wake(ctx context.Context) error {
 		return err
 	}
 	finish := e.FinishRestore
-	if r.amd() {
-		r.p.Printf("GPU state restored by %d workers (libkfdreplay) in %.1fs", len(res.Ranks), res.Seconds)
+	if r.amd() || r.metax() {
+		r.p.Printf("GPU state restored by %d workers (the vendor's replay) in %.1fs", len(res.Ranks), res.Seconds)
 		finish = e.FinishRestoreIfAny
 	}
 	if err := finish(ctx); err != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/TensorRails/warmctl/v2/internal/host"
 	"github.com/TensorRails/warmctl/v2/internal/interpose"
 	"github.com/TensorRails/warmctl/v2/internal/manifest"
+	"github.com/TensorRails/warmctl/v2/internal/metax"
 	"github.com/TensorRails/warmctl/v2/internal/rocm"
 	"github.com/TensorRails/warmctl/v2/internal/run"
 	"github.com/TensorRails/warmctl/v2/internal/store"
@@ -336,8 +337,11 @@ func (b *bake) assemble(files []manifest.File) manifest.Manifest {
 		ranks[i] = r
 	}
 	schema := manifest.Schema
-	if b.vendor == accel.AMD {
+	switch b.vendor {
+	case accel.AMD:
 		schema = manifest.SchemaROCm
+	case accel.METAX:
+		schema = manifest.SchemaMetaX
 	}
 	return manifest.Manifest{
 		Schema: schema, ID: b.o.ID, CreatedAt: time.Now().UTC(), Tool: b.o.Version,
@@ -372,7 +376,7 @@ func (b *bake) hardware() manifest.Hardware {
 	}
 	for i, g := range b.gpus {
 		gpu := manifest.GPU{Rank: i, Index: g.Index, UUID: g.UUID, PCIBusID: g.PCIBusID, Name: g.Name, MemoryMiB: g.MemoryMiB}
-		if b.vendor == accel.AMD {
+		if b.vendor == accel.AMD || b.vendor == accel.METAX {
 			h.GPUs = append(h.GPUs, gpu)
 			continue
 		}
@@ -383,8 +387,11 @@ func (b *bake) hardware() manifest.Hardware {
 		}
 		h.GPUs = append(h.GPUs, gpu)
 	}
-	if b.vendor == accel.AMD {
+	switch b.vendor {
+	case accel.AMD:
 		rocm.Hardware(&h, b.gpus, b.workers[0], b.gpuLib)
+	case accel.METAX:
+		metax.Hardware(&h, b.gpus, b.workers[0], b.gpuLib)
 	}
 	return h
 }
@@ -422,10 +429,16 @@ func (b *bake) process() manifest.Process {
 		p.VisibleUUIDs = append(p.VisibleUUIDs, g.UUID)
 	}
 	owners := &p.Owners
-	if b.vendor == accel.AMD {
-		// No CUDA owner: an older warmctl that read this would move no state.
+	if b.vendor == accel.AMD || b.vendor == accel.METAX {
+		// No CUDA owner: an older warmctl that read this would move no
+		// state. The replay mechanism's path, its release and the queue
+		// depth record what a restore replays.
 		lib := b.gpuLib
-		p.GPUState, p.GPULib, p.GPUMaxWptr = manifest.GPUStateKFDReplay, &lib, b.gpuRes.MaxWptr()
+		state := manifest.GPUStateKFDReplay
+		if b.vendor == accel.METAX {
+			state = manifest.GPUStateMetaX
+		}
+		p.GPUState, p.GPULib, p.GPUMaxWptr = state, &lib, b.gpuRes.MaxWptr()
 		if b.coverage != nil {
 			p.Mapped = b.coverage.Mapped
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/TensorRails/warmctl/v2/internal/agent"
 	"github.com/TensorRails/warmctl/v2/internal/docker"
 	"github.com/TensorRails/warmctl/v2/internal/interpose"
+	"github.com/TensorRails/warmctl/v2/internal/metax"
 	"github.com/TensorRails/warmctl/v2/internal/pyext"
 	"github.com/TensorRails/warmctl/v2/internal/rocm"
 	"github.com/TensorRails/warmctl/v2/internal/run"
@@ -95,11 +96,22 @@ func (b *bake) prepare(ctx context.Context) error {
 // gpuEnv sets what the engine's GPU driver needs: NVIDIA's driver version
 // check off and, on a multi-GPU engine under a newer driver, the host's
 // user-mode driver; on AMD, libkfdreplay, which the agent preloads, and the
-// status directory that turns on warmctl's vLLM plugin (rocm.StatusEnv).
+// status directory that turns on warmctl's vLLM plugin (rocm.StatusEnv);
+// on MetaX, the replay binary the workers and the plugin run
+// (metax.Env), the plugin's status directory and where a checkpointed
+// process's dump lives (metax.StatusEnv, metax.StateEnv; both under
+// /workspace, which the snapshot carries).
 func (b *bake) gpuEnv(cfg *agent.Config) {
-	if b.vendor == accel.AMD {
+	switch b.vendor {
+	case accel.AMD:
 		cfg.GPU, cfg.GPULib = agent.GPUAMD, b.gpuLib.Path
 		b.launch.Env[rocm.StatusEnv] = rocm.StatusDir
+		return
+	case accel.METAX:
+		cfg.GPU, cfg.GPULib = agent.GPUMETAX, b.gpuLib.Path
+		b.launch.Env[metax.Env] = b.gpuLib.Path
+		b.launch.Env[metax.StatusEnv] = metax.StatusDir
+		b.launch.Env[metax.StateEnv] = metax.StateDir
 		return
 	}
 	if _, set := b.launch.Env[DriverCheckEnv]; !set {
@@ -281,7 +293,7 @@ func (b *bake) placeInPlace() error {
 func (b *bake) start(ctx context.Context) error {
 	var err error
 	ranks := b.launch.Profile.Parallel.Ranks()
-	if b.vendor == accel.AMD && b.o.InPlace && !b.o.CPUTest {
+	if (b.vendor == accel.AMD || b.vendor == accel.METAX) && b.o.InPlace && !b.o.CPUTest {
 		if err := b.cachePass(ctx); err != nil {
 			return err
 		}

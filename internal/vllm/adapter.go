@@ -33,6 +33,9 @@ type Worker struct {
 	HIP       string `json:"hip,omitempty"`
 	ROCm      string `json:"rocm,omitempty"`
 	KFDReplay string `json:"kfdr_version,omitempty"`
+	// On MetaX: the MACA userspace's version a worker reports. TODO-METAX:
+	// the environment session names what the describe row answers.
+	MetaX string `json:"metax_runtime,omitempty"`
 }
 
 // Export is warmctl_export_pool of one rank.
@@ -167,8 +170,9 @@ func (e *Engine) ReloadPool(ctx context.Context, manifestPath, directory string,
 	return byRank(rows, func(r Reloaded) int { return r.Rank }, e.Ranks)
 }
 
-// GPUState is warmctl_gpu_checkpoint or warmctl_gpu_restore of one rank: the
-// GPU state an AMD worker moved itself through libkfdreplay.
+// GPUState is warmctl_gpu_checkpoint or warmctl_gpu_restore of one rank:
+// the GPU state a worker moved itself through its replay mechanism
+// (libkfdreplay on AMD; the MetaX replay binary on MetaX).
 type GPUState struct {
 	Rank    int     `json:"rank"`
 	PID     int     `json:"pid"`
@@ -178,6 +182,24 @@ type GPUState struct {
 	// MaxWptr is the most packets one of the rank's GPU queues has taken,
 	// which its restore replays (checkpoint only).
 	MaxWptr uint64 `json:"max_wptr,omitempty"`
+}
+
+// GPUResult is what one checkpoint or restore of every rank took: the
+// per-rank rows and how long it took. Every vendor's GPUState
+// (internal/accel) answers it; NVIDIA's moves nothing through the engine.
+type GPUResult struct {
+	Ranks   []GPUState
+	Seconds float64
+}
+
+// MaxWptr is the most packets any rank's queue has taken, which its restore
+// replays to bring the queue back.
+func (r GPUResult) MaxWptr() uint64 {
+	var m uint64
+	for _, g := range r.Ranks {
+		m = max(m, g.MaxWptr)
+	}
+	return m
 }
 
 // GPUCheckpoint has every AMD worker checkpoint its GPU state with

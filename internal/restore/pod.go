@@ -344,6 +344,9 @@ func (r *restore) dmtcp() bool { return r.m.Process.Backend == agent.BackendDMTC
 // amd is whether the snapshot is of AMD GPUs.
 func (r *restore) amd() bool { return accel.Of(r.m.Hardware) == accel.AMD }
 
+// metax is whether the snapshot is of MetaX GPUs.
+func (r *restore) metax() bool { return accel.Of(r.m.Hardware) == accel.METAX }
+
 // linkDevices names each donor GPU's device node after this pod's GPU of the
 // same rank: DMTCP reopens a descriptor by its path, and the host numbers
 // /dev/nvidiaN in its own order. CUDA itself moves by UUID (the device map).

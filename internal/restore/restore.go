@@ -319,6 +319,9 @@ func (r *restore) preflight(ctx context.Context) error {
 	if err := r.amdFiles(); err != nil {
 		return err
 	}
+	if err := r.metaxFiles(); err != nil {
+		return err
+	}
 	if r.o.InPlace {
 		r.pod = r.podSetup()
 		if err := r.pod.check(); err != nil {

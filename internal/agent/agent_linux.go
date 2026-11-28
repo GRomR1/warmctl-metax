@@ -316,6 +316,9 @@ func (a *agent) cudaCheckpoint(ctx context.Context) (any, error) {
 	if a.cfg.GPU == GPUAMD {
 		return a.amdReleased(ctx, tree.PIDs(), start)
 	}
+	if a.cfg.GPU == GPUMETAX {
+		return a.metaxReleased(ctx, tree.PIDs(), start)
+	}
 	owners, err := cuda.Owners(tree.PIDs())
 	if err != nil {
 		return nil, err
@@ -350,6 +353,9 @@ func (a *agent) cudaRestore(ctx context.Context, raw json.RawMessage) (any, erro
 	start := time.Now()
 	if a.cfg.GPU == GPUAMD {
 		return a.amdPreloaded(ctx, args, start)
+	}
+	if a.cfg.GPU == GPUMETAX {
+		return a.metaxPreloaded(ctx, args, start)
 	}
 	var phases map[string]float64
 	var name string

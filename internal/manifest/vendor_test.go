@@ -23,8 +23,11 @@ func TestSchemaGoesWithVendor(t *testing.T) {
 	}{
 		{manifest.Schema, "", true},
 		{manifest.SchemaROCm, manifest.VendorAMD, true},
+		{manifest.SchemaMetaX, manifest.VendorMetaX, true},
 		{manifest.Schema, manifest.VendorAMD, false},
+		{manifest.Schema, manifest.VendorMetaX, false},
 		{manifest.SchemaROCm, "", false},
+		{manifest.SchemaMetaX, "", false},
 		{manifest.Schema, manifest.VendorNVIDIA, false},
 		{"warmctl.snapshot/v3", "", false},
 	} {
@@ -61,6 +64,30 @@ func TestAMDRoundtrip(t *testing.T) {
 		back.Hardware.GPUs[0].KFDGPUID != 41001 || back.Process.GPUMaxWptr != 41467 ||
 		back.Hardware.ROCm.HIP != "7.16.26385" || len(back.Process.Mapped) != 1 {
 		t.Fatalf("lost AMD fields: %+v %+v", back.Hardware, back.Process)
+	}
+}
+
+// A MetaX manifest writes and reads back with every MetaX field.
+func TestMetaXRoundtrip(t *testing.T) {
+	m := mustRead(t, readFixture(t, "dmtcp-h200-tp1-beta17.json"))
+	m.Schema, m.Hardware.Vendor = manifest.SchemaMetaX, manifest.VendorMetaX
+	m.Hardware.GPUCheckpoint = "metax sha256:7ce6"
+	m.Hardware.MetaX = &manifest.MetaX{Runtime: "maca 3.8.0"}
+	m.Process.GPUState = manifest.GPUStateMetaX
+	m.Process.GPULib = &manifest.MappedFile{Path: "/opt/warmctl/metax/replay.so", Size: 1, MtimeNS: 2}
+	m.Process.GPUOwners = []manifest.Owner{{PID: 40001, Rank: 0, Role: "worker"}}
+	m.Process.GPUMaxWptr = 5
+	name := filepath.Join(t.TempDir(), "manifest.json")
+	if err := m.Write(name); err != nil {
+		t.Fatal(err)
+	}
+	back, err := manifest.Read(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Hardware.VendorName() != manifest.VendorMetaX || back.Hardware.MetaX.Runtime != "maca 3.8.0" ||
+		back.Process.GPUState != manifest.GPUStateMetaX || back.Process.GPUMaxWptr != 5 {
+		t.Fatalf("lost MetaX fields: %+v %+v", back.Hardware, back.Process)
 	}
 }
 

@@ -23,9 +23,11 @@ type GPU struct {
 	PCIBusID  string `json:"pci_bus_id"`
 	MemoryMiB int64  `json:"memory_mib"`
 	Driver    string `json:"driver"`
-	// Vendor is VendorAMD for a GPU of the KFD topology, empty for NVIDIA's.
+	// Vendor is VendorAMD for a GPU of the KFD topology, VendorMetaX for one
+	// of the MetaX session (TODO-METAX), empty for NVIDIA's.
 	// Arch (gfx950), KFDGPUID (the kernel's gpu_id) and RenderNode
-	// (/dev/dri/renderD128) are an AMD GPU's.
+	// (/dev/dri/renderD128) are an AMD GPU's; a MetaX GPU's are what the
+	// environment session reports.
 	Vendor     string `json:"vendor,omitempty"`
 	Arch       string `json:"arch,omitempty"`
 	KFDGPUID   uint64 `json:"kfd_gpu_id,omitempty"`

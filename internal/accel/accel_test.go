@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/TensorRails/warmctl/v2/internal/manifest"
+	"github.com/TensorRails/warmctl/v2/internal/metax"
 	"github.com/TensorRails/warmctl/v2/internal/rocm"
 )
 
@@ -29,13 +30,17 @@ func TestNVIDIAStateIsNone(t *testing.T) {
 	if s, err := For(AMD, "0.1.1"); err != nil || s.(rocm.State).Version != "0.1.1" {
 		t.Fatal(s, err)
 	}
+	if s, err := For(METAX, "0.1.1"); err != nil || s.(metax.State).Version != "0.1.1" {
+		t.Fatal(s, err)
+	}
 	if _, err := For("intel", ""); err == nil {
 		t.Fatal("unknown vendor")
 	}
 }
 
 func TestOf(t *testing.T) {
-	if Of(manifest.Hardware{}) != NVIDIA || Of(manifest.Hardware{Vendor: AMD}) != AMD {
+	if Of(manifest.Hardware{}) != NVIDIA || Of(manifest.Hardware{Vendor: AMD}) != AMD ||
+		Of(manifest.Hardware{Vendor: METAX}) != METAX {
 		t.Fatal("Of")
 	}
 }

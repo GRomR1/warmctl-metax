@@ -62,7 +62,10 @@ func (t *dmtcpTree) launch(ctx context.Context, argv, env []string) ([]string, [
 	env = append(append([]string(nil), env...), dmtcp.Env...)
 	if t.cfg.GPU == GPUAMD {
 		// dmtcp_launch keeps the LD_PRELOAD it starts with for every program
-		// of the tree: each engine process records its GPU objects.
+		// of the tree: each engine process records its GPU objects through
+		// libkfdreplay. A MetaX engine preloads nothing: its processes run
+		// the replay binary themselves when asked (internal/metax), so the
+		// binary is found by $WARMCTL_METAX_REPLAY, not preloaded.
 		env = append(env, "LD_PRELOAD="+preload(env, t.cfg.GPULib))
 	}
 	return t.cfg.DMTCP.Wrap(argv, t.images()), env, nil

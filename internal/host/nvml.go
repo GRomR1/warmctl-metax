@@ -33,18 +33,25 @@ type Session interface {
 var Open = openSession
 
 // openSession opens NVML, as warmctl always has. Only where NVML cannot be
-// opened, the host has no NVIDIA device node and it is an AMD compute host
-// (KFDPresent) does it read the KFD topology instead. Any host with an
-// NVIDIA device, or with neither vendor, gets NVML's answer as before.
+// opened, the host has no NVIDIA device node and it is a MetaX compute host
+// (MetaXPresent) or an AMD compute host (KFDPresent) does it read that
+// vendor's topology instead. Any host with an NVIDIA device, or with
+// neither vendor, gets NVML's answer as before.
 func openSession() (Session, error) {
 	s, err := openNVML()
 	if err == nil {
 		return s, nil
 	}
-	if NVIDIADevicePresent() || !KFDPresent() {
+	if NVIDIADevicePresent() {
 		return nil, err
 	}
-	return openKFD()
+	if MetaXPresent() {
+		return openMetaX()
+	}
+	if KFDPresent() {
+		return openKFD()
+	}
+	return nil, err
 }
 
 // NVIDIADevice is the control node every NVIDIA driver creates.

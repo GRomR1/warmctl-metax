@@ -162,20 +162,10 @@ type State struct {
 	Logf    func(string, ...any)
 }
 
-// Result is what one checkpoint or restore of every rank took.
-type Result struct {
-	Ranks   []vllm.GPUState
-	Seconds float64
-}
-
-// MaxWptr is the most packets any rank's queue has taken.
-func (r Result) MaxWptr() uint64 {
-	var m uint64
-	for _, g := range r.Ranks {
-		m = max(m, g.MaxWptr)
-	}
-	return m
-}
+// Result is what one checkpoint or restore of every rank took: the per-rank
+// rows vllm.GPUResult carries (shared with every vendor's GPUState; a
+// snapshot keeps it in Process.GPUMaxWptr).
+type Result = vllm.GPUResult
 
 // Checkpoint runs after sleep and checkpoint_prepare, before the agent's
 // steps: afterwards no worker holds a GPU device and DMTCP may dump.

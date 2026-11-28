@@ -208,8 +208,9 @@ type Loader struct {
 	Assets fs.FS
 	Dirs   []string
 	// Vendor is the GPU vendor of the host the profile runs on. "amd" lays
-	// profiles/_defaults-rocm.yaml over the defaults; empty (NVIDIA) reads
-	// _defaults.yaml alone, as always.
+	// profiles/_defaults-rocm.yaml over the defaults, "metax"
+	// profiles/_defaults-metax.yaml; empty (NVIDIA) reads _defaults.yaml
+	// alone, as always.
 	Vendor string
 }
 
@@ -244,6 +245,15 @@ func (l Loader) Defaults() (Profile, error) {
 		}
 		if layer.Schema != DefaultsSchema {
 			return d, fmt.Errorf("profiles/_defaults-rocm.yaml: schema %q, want %s", layer.Schema, DefaultsSchema)
+		}
+		return overlay(d, layer), nil
+	case "metax":
+		var layer Profile
+		if err := l.decodeAsset("profiles/_defaults-metax.yaml", &layer); err != nil {
+			return d, err
+		}
+		if layer.Schema != DefaultsSchema {
+			return d, fmt.Errorf("profiles/_defaults-metax.yaml: schema %q, want %s", layer.Schema, DefaultsSchema)
 		}
 		return overlay(d, layer), nil
 	}

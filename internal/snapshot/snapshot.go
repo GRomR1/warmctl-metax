@@ -19,6 +19,7 @@ import (
 	"github.com/TensorRails/warmctl/v2/internal/docker"
 	"github.com/TensorRails/warmctl/v2/internal/host"
 	"github.com/TensorRails/warmctl/v2/internal/manifest"
+	"github.com/TensorRails/warmctl/v2/internal/metax"
 	"github.com/TensorRails/warmctl/v2/internal/profile"
 	"github.com/TensorRails/warmctl/v2/internal/rocm"
 	"github.com/TensorRails/warmctl/v2/internal/run"
@@ -110,11 +111,12 @@ type bake struct {
 	backend string
 	// vendor is the host's GPU vendor (accel.Host): an AMD bake runs in
 	// place under DMTCP and its workers move their GPU state themselves,
-	// through gpuLib (libkfdreplay); gpuRes is what that took and coverage
-	// the files outside the snapshot its processes mapped.
+	// through gpuLib (libkfdreplay; a MetaX bake through the replay
+	// mechanism pending); gpuRes is what that took and coverage the files
+	// outside the snapshot its processes mapped.
 	vendor   string
 	gpuLib   manifest.MappedFile
-	gpuRes   rocm.Result
+	gpuRes   vllm.GPUResult
 	coverage *rocm.Coverage
 }
 
@@ -158,8 +160,9 @@ func (b *bake) resolve(context.Context) error {
 		return err
 	}
 	b.loader = profile.Loader{Assets: warmctl.Assets, Dirs: b.o.ProfileDirs}
-	if b.vendor == accel.AMD {
-		b.loader.Vendor = accel.AMD
+	switch b.vendor {
+	case accel.AMD, accel.METAX:
+		b.loader.Vendor = b.vendor
 	}
 	defaults, err := b.loader.Defaults()
 	if err != nil {
@@ -181,8 +184,13 @@ func (b *bake) resolve(context.Context) error {
 		return err
 	}
 	b.defaults, b.prof = defaults, p
-	if b.vendor == accel.AMD {
+	switch b.vendor {
+	case accel.AMD:
 		if err := rocm.CheckLaunch(b.launch); err != nil {
+			return err
+		}
+	case accel.METAX:
+		if err := metax.CheckLaunch(b.launch); err != nil {
 			return err
 		}
 	}
@@ -212,8 +220,13 @@ func (b *bake) preflight(ctx context.Context) error {
 	if !b.launch.Profile.Supports(b.row) {
 		b.p.Printf("warning: profile %s does not list %s; running anyway", b.launch.Profile.ID, b.row.ID)
 	}
-	if b.vendor == accel.AMD {
+	switch b.vendor {
+	case accel.AMD:
 		if err := b.amdPreflight(); err != nil {
+			return err
+		}
+	case accel.METAX:
+		if err := b.metaxPreflight(); err != nil {
 			return err
 		}
 	}
@@ -247,10 +260,10 @@ func (b *bake) selectGPUs(ctx context.Context) ([]host.GPU, error) {
 	if err != nil {
 		return nil, err
 	}
-	// In-place AMD launches inherit the container's devices.
-	if b.vendor == accel.AMD && len(all) != 1 {
-		return nil, fmt.Errorf("AMD bake needs exactly one visible GPU render node, found %d; "+
-			"expose only the target GPU in the container", len(all))
+	// In-place AMD and MetaX launches inherit the container's devices.
+	if (b.vendor == accel.AMD || b.vendor == accel.METAX) && len(all) != 1 {
+		return nil, fmt.Errorf("%s bake needs exactly one visible GPU render node, found %d; "+
+			"expose only the target GPU in the container", b.vendor, len(all))
 	}
 	return host.Select(all, b.o.GPUs)
 }
@@ -278,8 +291,8 @@ func (b *bake) chooseBackend() error {
 	if err != nil {
 		return err
 	}
-	if b.vendor == accel.AMD && backend != agent.BackendDMTCP {
-		return errors.New("backend criu: AMD snapshots are taken in place under DMTCP")
+	if (b.vendor == accel.AMD || b.vendor == accel.METAX) && backend != agent.BackendDMTCP {
+		return errors.New("backend criu: " + b.vendor + " snapshots are taken in place under DMTCP")
 	}
 	b.backend = backend
 	if backend == agent.BackendDMTCP {

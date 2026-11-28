@@ -14,6 +14,7 @@ import (
 	"github.com/TensorRails/warmctl/v2/internal/docker"
 	"github.com/TensorRails/warmctl/v2/internal/host"
 	"github.com/TensorRails/warmctl/v2/internal/kfdreplay"
+	"github.com/TensorRails/warmctl/v2/internal/metax"
 	"github.com/TensorRails/warmctl/v2/internal/rocm"
 	"github.com/TensorRails/warmctl/v2/internal/run"
 )
@@ -42,8 +43,11 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		}
 		line(mark, name, detail)
 	}
-	if accel.Host() == accel.AMD {
+	switch accel.Host() {
+	case accel.AMD:
 		return doctorAMD(ctx, dirs, check, line, &failed)
+	case accel.METAX:
+		return doctorMetaX(ctx, dirs, check, line, &failed)
 	}
 	dk, err := docker.New(ctx, *sock)
 	if err == nil {
@@ -120,6 +124,47 @@ func doctorAMD(ctx context.Context, dirs []string, check func(string, bool, stri
 		check("libkfdreplay", false, err.Error())
 	} else {
 		check("libkfdreplay", true, fmt.Sprintf("%s at %s", orResearch(lib.Version), lib.Path))
+	}
+	check("kernel", true, host.Kernel())
+	if *failed > 0 {
+		return fmt.Errorf("%d checks failed: see above", *failed)
+	}
+	return nil
+}
+
+// doctorMetaX checks what MetaX snapshots need: they run in place under
+// DMTCP in the MetaX runtime image, without Docker, CRIU or the NVIDIA
+// runtime. TODO-METAX: the checks a MetaX host offers; the replay library's
+// pin is pending, so a MetaX doctor fails honestly until then.
+func doctorMetaX(ctx context.Context, dirs []string, check func(string, bool, string),
+	line func(string, string, string), failed *int) error {
+	gpus, err := host.Inventory(ctx)
+	if err == nil {
+		check("gpus", true, fmt.Sprintf("%d x %s (%s), driver %s", len(gpus), gpus[0].Name, gpus[0].Arch, gpus[0].Driver))
+		checkHardware(dirs, gpus, check, line)
+		note, err := metax.Supported(gpus)
+		switch {
+		case err != nil:
+			check("metax-support", false, err.Error())
+		case note != "":
+			line("warn", "metax-support", note)
+		default:
+			check("metax-support", true, "verified platform")
+		}
+	} else {
+		check("gpus", false, err.Error())
+	}
+	_, inImage, err := run.ReadRuntime(run.RuntimeFile)
+	check("runtime-image", err == nil && inImage, "MetaX runtime image marker "+run.RuntimeFile+": "+fmt.Sprint(inImage))
+	if err := dmtcp.DefaultTools().Check(); err != nil {
+		check("dmtcp", false, err.Error())
+	} else {
+		check("dmtcp", true, "installed")
+	}
+	if _, err := metax.Locate(); err != nil {
+		check("metax-replay", false, err.Error())
+	} else {
+		check("metax-replay", true, "installed")
 	}
 	check("kernel", true, host.Kernel())
 	if *failed > 0 {

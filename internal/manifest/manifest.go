@@ -20,12 +20,14 @@ import (
 )
 
 // Schema identifies manifest.json. A snapshot of AMD GPUs carries
-// SchemaROCm instead: releases before AMD support refuse to read it, so that
-// one of them, choosing among a repository's snapshots, skips the AMD ones
-// rather than picks one it cannot restore.
+// SchemaROCm instead, and one of MetaX GPUs SchemaMetaX: releases before
+// the vendor's support refuse to read the schema, so that one of them,
+// choosing among a repository's snapshots, skips those snapshots rather
+// than picks one it cannot restore.
 const (
-	Schema     = "warmctl.snapshot/v2"
-	SchemaROCm = "warmctl.snapshot/v2-rocm"
+	Schema      = "warmctl.snapshot/v2"
+	SchemaROCm  = "warmctl.snapshot/v2-rocm"
+	SchemaMetaX = "warmctl.snapshot/v2-metax"
 )
 
 // Manifest is manifest.json.
@@ -97,19 +99,22 @@ type Hardware struct {
 	// driver/ and mounted back at these paths under another release.
 	DriverPortable bool     `json:"driver_portable,omitempty"`
 	DriverFiles    []string `json:"driver_files,omitempty"`
-	// Vendor is VendorAMD for a snapshot of AMD GPUs; empty is NVIDIA, as
-	// every snapshot before AMD support. GPUCheckpoint names what moved an
-	// AMD process's GPU state ("libkfdreplay 0.1.1"), as CUDACheckpoint
-	// does for NVIDIA; ROCm is the GPU runtime the engine ran.
+	// Vendor is VendorAMD for a snapshot of AMD GPUs, VendorMetaX for one of
+	// MetaX GPUs; empty is NVIDIA, as every snapshot before AMD support.
+	// GPUCheckpoint names what moved an AMD process's GPU state
+	// ("libkfdreplay 0.1.1"), as CUDACheckpoint does for NVIDIA; ROCm is
+	// the GPU runtime the engine ran, MetaX the MACA runtime's.
 	Vendor        string `json:"vendor,omitempty"`
 	GPUCheckpoint string `json:"gpu_checkpoint,omitempty"`
 	ROCm          *ROCm  `json:"rocm,omitempty"`
+	MetaX         *MetaX `json:"metax,omitempty"`
 }
 
 // GPU vendors, as Hardware.Vendor names them.
 const (
 	VendorNVIDIA = "nvidia"
 	VendorAMD    = "amd"
+	VendorMetaX  = "metax"
 )
 
 // VendorName is the vendor of the snapshot's GPUs; snapshots older than the
@@ -127,6 +132,14 @@ type ROCm struct {
 	// HIP is torch.version.hip; Runtime the ROCm userspace's version (the
 	// TheRock wheels' or /opt/rocm's).
 	HIP     string `json:"hip,omitempty"`
+	Runtime string `json:"runtime,omitempty"`
+}
+
+// MetaX is the MACA runtime the donor's engine ran, as its workers reported
+// it.
+type MetaX struct {
+	// Runtime is the MACA userspace's version (internal/metax). TODO-METAX:
+	// the environment session reports what a worker answers here.
 	Runtime string `json:"runtime,omitempty"`
 }
 
@@ -185,8 +198,13 @@ type Process struct {
 	Mapped []MappedFile `json:"mapped,omitempty"`
 }
 
-// GPUStateKFDReplay is Process.GPUState of an AMD snapshot.
-const GPUStateKFDReplay = "libkfdreplay"
+// GPUStateKFDReplay is Process.GPUState of an AMD snapshot, GPUStateMetaX
+// of a MetaX one: the worker runs the MetaX replay binary itself, as AMD's
+// runs libkfdreplay.
+const (
+	GPUStateKFDReplay = "libkfdreplay"
+	GPUStateMetaX     = "metax"
+)
 
 // MappedFile is a file a restore needs at the same path with the same size
 // and modification time (DMTCP maps unmodified file areas from the file).
@@ -380,10 +398,11 @@ func (m Manifest) Validate() error {
 	switch {
 	case m.Schema == Schema && m.Hardware.Vendor == "":
 	case m.Schema == SchemaROCm && m.Hardware.Vendor == VendorAMD:
-	case m.Schema == Schema || m.Schema == SchemaROCm:
+	case m.Schema == SchemaMetaX && m.Hardware.Vendor == VendorMetaX:
+	case m.Schema == Schema || m.Schema == SchemaROCm || m.Schema == SchemaMetaX:
 		return fmt.Errorf("manifest schema %s does not go with GPU vendor %q", m.Schema, m.Hardware.Vendor)
 	default:
-		return fmt.Errorf("manifest schema %q, want %s or %s", m.Schema, Schema, SchemaROCm)
+		return fmt.Errorf("manifest schema %q, want %s, %s or %s", m.Schema, Schema, SchemaROCm, SchemaMetaX)
 	}
 	if m.ID == "" || m.Launch.Ranks < 1 || len(m.Launch.Argv) < 3 || m.Process.RootPID < 1 {
 		return errors.New("manifest: id, launch and process are required")

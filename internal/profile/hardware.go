@@ -21,16 +21,17 @@ type Hardware struct {
 	TopologyClass    string `yaml:"topology_class" json:"topology_class"`
 	DeviceConfigName string `yaml:"device_config_name" json:"device_config_name"`
 	DriverMin        string `yaml:"driver_min" json:"driver_min"`
-	// Vendor is "amd" for an AMD Instinct row, which names its model in
-	// ProductName (as warmctl reads it from the KFD topology) instead of
-	// NvidiaSMIName; empty for NVIDIA's rows.
+	// Vendor is "amd" for an AMD Instinct row, "metax" for a MetaX row
+	// (TODO-METAX), which name their model in ProductName (as warmctl reads
+	// it from the vendor's topology) instead of NvidiaSMIName; empty for
+	// NVIDIA's rows.
 	Vendor      string `yaml:"vendor,omitempty" json:"vendor,omitempty"`
 	ProductName string `yaml:"product_name,omitempty" json:"product_name,omitempty"`
 }
 
 // Name is the product name a GPU of the row reports.
 func (r Hardware) Name() string {
-	if r.Vendor == "amd" {
+	if r.Vendor != "" {
 		return r.ProductName
 	}
 	return r.NvidiaSMIName
@@ -75,7 +76,7 @@ func (l Loader) Hardware() (HardwareTable, error) {
 	seen := map[string]bool{}
 	for _, r := range t.Rows {
 		if r.ID == "" || r.Name() == "" || r.MemoryMiB <= 0 || r.Arch == "" || seen[r.ID] ||
-			(r.Vendor != "" && r.Vendor != "amd") {
+			(r.Vendor != "" && r.Vendor != "amd" && r.Vendor != "metax") {
 			return t, fmt.Errorf("hardware.yaml: invalid or duplicate row %q", r.ID)
 		}
 		seen[r.ID] = true
@@ -114,22 +115,31 @@ func (p Profile) Supports(row Hardware) bool {
 }
 
 // VendorOf is the GPU vendor a profile is written for: "amd" when every
-// hardware row it lists is an AMD one, else "" (NVIDIA).
+// hardware row it lists is an AMD one, "metax" when every row is a MetaX
+// one, else "" (NVIDIA).
 func (t HardwareTable) VendorOf(p Profile) string {
 	if len(p.Hardware) == 0 {
 		return ""
 	}
+	vendor := ""
 	for _, id := range p.Hardware {
-		if r, ok := t.ByID(id); !ok || r.Vendor != "amd" {
+		r, ok := t.ByID(id)
+		if !ok || r.Vendor == "" {
+			return ""
+		}
+		if vendor == "" {
+			vendor = r.Vendor
+		} else if r.Vendor != vendor {
 			return ""
 		}
 	}
-	return "amd"
+	return vendor
 }
 
 // DefaultsFor are the defaults p is resolved over when inspected (warmctl
-// profile show, argv, check): the ROCm layer for a profile of AMD rows. A
-// bake takes the vendor from its host instead.
+// profile show, argv, check): the ROCm layer for a profile of AMD rows, the
+// MetaX layer for one of MetaX rows. A bake takes the vendor from its host
+// instead.
 func (l Loader) DefaultsFor(p Profile) (Profile, error) {
 	table, err := l.Hardware()
 	if err != nil {

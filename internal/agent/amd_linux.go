@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/TensorRails/warmctl/v2/internal/criu"
+	"github.com/TensorRails/warmctl/v2/internal/metax"
 	"github.com/TensorRails/warmctl/v2/internal/rocm"
 )
 
@@ -66,8 +67,20 @@ func (a *agent) amdPreloaded(ctx context.Context, args CUDARestoreArgs, start ti
 }
 
 // signalGPU sends sig to those of pids that catch it and waits for each to
-// report want.
+// report want, in the AMD plugin's status directory (rocm.PluginStatusDir);
+// metaxReleased and metaxPreloaded send their signals through signalGPUIn
+// with the MetaX plugin's directory instead.
 func (a *agent) signalGPU(ctx context.Context, pids []int, sig syscall.Signal, want string, skip bool) error {
+	dir, err := rocm.PluginStatusDir()
+	if err != nil {
+		return err
+	}
+	return a.signalGPUIn(ctx, pids, sig, dir, want, skip)
+}
+
+// signalGPUIn sends sig to those of pids that catch it and waits for each
+// to report want. dir is where the plugin writes its reply.
+func (a *agent) signalGPUIn(ctx context.Context, pids []int, sig syscall.Signal, dir, want string, skip bool) error {
 	var hosts []int
 	for _, pid := range pids {
 		if rocm.Catches(pid, sig) {
@@ -86,18 +99,15 @@ func (a *agent) signalGPU(ctx context.Context, pids []int, sig syscall.Signal, w
 		procs[i] = rocm.Process{Host: hosts[i], Snapshot: snaps[i]}
 	}
 	a.logf("GPU %s by signal: %d processes", want, len(procs))
-	dir, err := rocm.PluginStatusDir()
-	if err != nil {
-		return err
-	}
 	return rocm.Signal(ctx, procs, sig, dir, want, skip)
 }
 
-// freeze readies the tree for the dump; on AMD it also checks that the
-// snapshot carries every file the tree maps (rocm.Cover).
+// freeze readies the tree for the dump; on AMD and MetaX it also checks
+// that the snapshot carries every file the tree maps (rocm.Cover for AMD,
+// metax.Cover for MetaX: the same mechanism, on the vendor's engine).
 func (a *agent) freeze(ctx context.Context) (FreezeResult, error) {
 	res, err := a.tree.freeze(ctx, a.enginePID())
-	if err != nil || a.cfg.GPU != GPUAMD {
+	if err != nil || (a.cfg.GPU != GPUAMD && a.cfg.GPU != GPUMETAX) {
 		return res, err
 	}
 	visible, err := criu.VisibleTree(a.enginePID())
@@ -112,14 +122,23 @@ func (a *agent) freeze(ctx context.Context) (FreezeResult, error) {
 	if len(a.cfg.Watch) > 0 {
 		model = a.cfg.Watch[len(a.cfg.Watch)-1]
 	}
-	c, err := rocm.Cover(visible.PIDs(), nonEmpty(carried), model, a.cfg.GPULib, a.started)
+	var c rocm.Coverage
+	if a.cfg.GPU == GPUAMD {
+		c, err = rocm.Cover(visible.PIDs(), nonEmpty(carried), model, a.cfg.GPULib, a.started)
+	} else {
+		c, err = metax.Cover(visible.PIDs(), nonEmpty(carried), model, a.cfg.GPULib, a.started)
+	}
 	if err != nil {
 		return res, err
 	}
 	if len(c.Uncovered) > 0 {
+		env := CoverageEnv
+		if a.cfg.GPU == GPUMETAX {
+			env = MetaXCoverageEnv
+		}
 		msg := fmt.Sprintf("the engine maps or holds %d files the snapshot does not carry, which a restart "+
 			"needs unchanged at the same path: %s", len(c.Uncovered), strings.Join(first(c.Uncovered, 20), ", "))
-		if os.Getenv(CoverageEnv) != "warn" {
+		if os.Getenv(env) != "warn" {
 			return res, errors.New(msg + " (set HOME, XDG_CACHE_HOME or the cache's own variable under /workspace)")
 		}
 		a.logf("warning: %s", msg)
